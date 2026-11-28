@@ -1,6 +1,8 @@
 import json
 import logging
 import os
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -26,9 +28,18 @@ PROMPT_PATH = Path(__file__).with_name('ai_prompt.txt')
 
 
 def serialize_transactions(transactions: list[dict]) -> str:
-    # IDs are not needed for analysis and should not be sent to the model.
-    fields = ('type', 'amount', 'category', 'date', 'created_at')
-    data = [{key: item.get(key) for key in fields} for item in transactions]
+    groups = {}
+    for item in transactions:
+        month = date.fromisoformat(item['date']).strftime('%Y-%m')
+        category = item['category'].strip().casefold()
+        key = (month, item['type'], category)
+        if key not in groups:
+            groups[key] = {'month': month, 'type': item['type'], 'category': category,
+                           'total_amount': Decimal('0'), 'transaction_count': 0}
+        groups[key]['total_amount'] += Decimal(item['amount'])
+        groups[key]['transaction_count'] += 1
+    data = [{**group, 'total_amount': format(group['total_amount'], '.2f')}
+            for _, group in sorted(groups.items())]
     return json.dumps(data, ensure_ascii=False)
 
 
