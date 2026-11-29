@@ -37,3 +37,20 @@
 .transaction-date-controls select:disabled { cursor: not-allowed; opacity: .6; }
 @media (max-width: 700px) { .analysis-button { width: 100%; } }
 @media (max-width: 700px) { .analysis-grid { grid-template-columns: 1fr; gap: 12px; } .analysis-card { padding: 20px; } }
+
+.chat-widget { position: fixed; right: 24px; bottom: 24px; z-index: 20; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.chat-toggle { border: 0; border-radius: 60px; padding: 14px 20px; color: #fff; background: #173f3a; font-weight: 700; box-shadow: 0 8px 24px #173f3a35; }
+.chat-toggle:hover { background: #255b50; }
+.chat-panel { display: flex; flex-direction: column; width: min(380px, calc(100vw - 32px)); height: min(520px, calc(100dvh - 110px)); background: #fff; border: 1px solid #e1ebe6; border-radius: 16px; box-shadow: 0 12px 40px #173f3a25; overflow: hidden; }
+.chat-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 18px; background: #173f3a; color: white; }
+.chat-header h2 { margin: 0; font-size: 16px; letter-spacing: 0; }.chat-header p { margin: 5px 0 0; color: #c3ded6; font-size: 12px; }
+.chat-close { background: transparent; color: white; border: 0; font-size: 26px; line-height: 1; }
+.chat-messages { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.chat-empty, .chat-waiting { color: #78908c; font-size: 14px; line-height: 1.5; }
+.chat-message { max-width: 88%; padding: 10px 12px; border-radius: 12px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-message-user { align-self: flex-end; color: #fff; background: #286d5b; }.chat-message-assistant { align-self: flex-start; color: #173f3a; background: #edf7f2; }
+.chat-error { margin: 0; padding: 0 16px; color: #ad4d3e; font-size: 13px; line-height: 1.4; }
+.chat-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid #e9eeee; }
+.chat-form textarea { flex: 1; min-width: 0; resize: vertical; max-height: 120px; padding: 10px; border: 1px solid #dce7e3; border-radius: 9px; font: inherit; font-size: 14px; }
+.chat-form button { padding: 10px 12px; border: 0; border-radius: 9px; color: #fff; background: #173f3a; font-size: 13px; font-weight: 700; }.chat-form button:disabled { cursor: not-allowed; opacity: .55; }
+@media (max-width: 700px) { .chat-widget { right: 16px; bottom: 16px; } }

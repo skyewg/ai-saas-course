@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Chat from './Chat.jsx';
 
 const initialState = { status: 'loading', data: null };
 
@@ -335,6 +336,6 @@ export default function App() {
         {selectedTransaction && <DeleteDialog transaction={selectedTransaction} deleting={deleting} error={deleteError} onCancel={() => setSelectedTransaction(null)} onConfirm={confirmDelete} />}
         <footer className="page-footer"><span>© Finansovik</span><span>Дані з вашої бази · Локальний перегляд</span></footer>
       </main>
-    </div>
+    </div><Chat />
   </div>;
 }
