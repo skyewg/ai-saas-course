@@ -10,6 +10,21 @@ import api
 
 
 class AnalysisTests(unittest.TestCase):
+    def test_transactions_are_grouped_by_month_type_and_category(self):
+        data = [
+            {'date': '2026-01-05', 'type': 'expense', 'category': ' Кава ', 'amount': '0.10'},
+            {'date': '2026-01-30', 'type': 'expense', 'category': 'кава', 'amount': '0.20'},
+            {'date': '2026-02-01', 'type': 'expense', 'category': 'кава', 'amount': '5.00'},
+            {'date': '2026-01-15', 'type': 'income', 'category': 'кава', 'amount': '3.00'},
+        ]
+        groups = json.loads(ai_analysis.serialize_transactions(data))
+        self.assertEqual(groups, [
+            {'month': '2026-01', 'type': 'expense', 'category': 'кава', 'total_amount': '0.30', 'transaction_count': 2},
+            {'month': '2026-01', 'type': 'income', 'category': 'кава', 'total_amount': '3.00', 'transaction_count': 1},
+            {'month': '2026-02', 'type': 'expense', 'category': 'кава', 'total_amount': '5.00', 'transaction_count': 1},
+        ])
+        self.assertEqual(json.loads(ai_analysis.serialize_transactions([])), [])
+
     def test_falls_back_after_invalid_answer_and_excludes_ids(self):
         client = MagicMock()
         client.__enter__.return_value = client
@@ -27,7 +42,7 @@ class AnalysisTests(unittest.TestCase):
         ]
         with patch.dict(os.environ, {'GEMINI_API_KEY': 'test-key'}), patch.object(ai_analysis.genai, 'Client', return_value=client):
             result = ai_analysis.analyze_transactions([
-                {'type': 'expense', 'amount': '20.00', 'category': 'кава', 'user_id': 12345}
+                {'type': 'expense', 'amount': '20.00', 'category': 'кава', 'date': '2026-01-02', 'user_id': 12345}
             ])
         self.assertEqual(result['top_expence_categories'], ['кава'])
         self.assertEqual(client.models.generate_content.call_count, 2)

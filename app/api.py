@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from aiohttp import web
 
 from ai_analysis import AnalysisUnavailable, analyze_transactions
+from ai_chat import ChatUnavailable, chat_reply
 from database import delete_transaction, get_summary, get_transactions, save_web_transaction, update_transaction
 
 
@@ -119,6 +120,30 @@ async def analyze_transactions_handler(request: web.Request) -> web.Response:
     return web.json_response(result)
 
 
+async def chat_handler(request: web.Request) -> web.Response:
+    if request.content_type != 'application/json':
+        return web.json_response({'error': 'Надішліть JSON.'}, status=415)
+    try:
+        data = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return web.json_response({'error': 'Некоректний JSON.'}, status=400)
+    if not isinstance(data, dict):
+        return web.json_response({'error': 'Очікується JSON-об’єкт.'}, status=400)
+    thread_id, message = data.get('thread_id'), data.get('message')
+    if not isinstance(thread_id, str) or not re.fullmatch(r'[0-9a-f]{32}', thread_id):
+        return web.json_response({'error': 'Некоректний thread_id.'}, status=400)
+    if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+        return web.json_response({'error': 'Повідомлення має містити від 1 до 4000 символів.'}, status=400)
+    try:
+        answer = await asyncio.to_thread(chat_reply, thread_id, message.strip())
+    except ChatUnavailable as error:
+        return web.json_response({'error': str(error)}, status=503)
+    except Exception as error:
+        logging.error('Помилка чату: %s', type(error).__name__)
+        return web.json_response({'error': 'Не вдалося обробити повідомлення.'}, status=503)
+    return web.json_response({'answer': answer, 'thread_id': thread_id})
+
+
 async def delete_transaction_handler(request: web.Request) -> web.Response:
     transaction_id_text = request.match_info["id"]
     operation_types = request.query.getall("type", [])
@@ -179,6 +204,7 @@ def create_app() -> web.Application:
     app.router.add_put("/api/transactions/{id}", update_transaction_handler)
     app.router.add_get("/api/summary", summary_handler, allow_head=False)
     app.router.add_post('/api/ai/analize-transactions', analyze_transactions_handler)
+    app.router.add_post('/api/ai/chat', chat_handler)
     return app
 
 

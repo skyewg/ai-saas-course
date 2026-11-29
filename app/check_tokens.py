@@ -16,8 +16,8 @@ def main() -> int:
         return 1
 
     print(f'Кількість транзакцій: {len(transactions)}')
-    print(f'Транзакції: приблизно {transaction_tokens} токенів')
-    print(f'Промпт і транзакції разом: приблизно {request_tokens} токенів')
+    print(f'Згруповані дані транзакцій: приблизно {transaction_tokens} токенів')
+    print(f'Промпт і згруповані дані разом: приблизно {request_tokens} токенів')
     print('Оцінка tiktoken (o200k_base): Gemini використовує інший токенізатор.')
     print('Токени відповіді та додаткових параметрів запиту не враховано.')
     return 0

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Chat from './Chat.jsx';
 
 const initialState = { status: 'loading', data: null };
 
@@ -71,6 +72,8 @@ function validateFields(amount, category) {
 
 export function Transactions({ state, onRetry, onDelete, onUpdated }) {
   const [filter, setFilter] = useState('all');
+  const [period, setPeriod] = useState('week');
+  const [dateOrder, setDateOrder] = useState('newest');
   const [editing, setEditing] = useState(null);
   const [values, setValues] = useState(null);
   const [error, setError] = useState('');
@@ -121,11 +124,18 @@ export function Transactions({ state, onRetry, onDelete, onUpdated }) {
     }
   }
 
-  const heading = <div className="table-card-heading"><div className="transaction-filters" role="group" aria-label="Фільтр транзакцій" title={editing ? 'Завершіть редагування, щоб змінити фільтр' : undefined}>{[['all', 'Усі транзакції'], ['income', 'Усі доходи'], ['expense', 'Усі витрати']].map(([value, label]) => <button key={value} type="button" className={`transaction-filter transaction-filter-${value}${filter === value ? ' active' : ''}`} aria-pressed={filter === value} disabled={Boolean(editing)} onClick={() => setFilter(value)}>{label}</button>)}</div><span className="table-label">ІСТОРІЯ</span></div>;
+  const heading = <><div className="table-card-heading"><div className="transaction-filters" role="group" aria-label="Фільтр транзакцій" title={editing ? 'Завершіть редагування, щоб змінити фільтр' : undefined}>{[['all', 'Усі транзакції'], ['income', 'Усі доходи'], ['expense', 'Усі витрати']].map(([value, label]) => <button key={value} type="button" className={`transaction-filter transaction-filter-${value}${filter === value ? ' active' : ''}`} aria-pressed={filter === value} disabled={Boolean(editing)} onClick={() => setFilter(value)}>{label}</button>)}</div><span className="table-label">ІСТОРІЯ</span></div><div className="transaction-date-controls" title={editing ? 'Завершіть редагування, щоб змінити фільтр' : undefined}><label>Період <select value={period} disabled={Boolean(editing)} onChange={(event) => setPeriod(event.target.value)}><option value="week">Останні 7 днів</option><option value="month">Останні 30 днів</option><option value="all">За весь час</option></select></label><label>Сортування за датою <select value={dateOrder} disabled={Boolean(editing)} onChange={(event) => setDateOrder(event.target.value)}><option value="newest">Спочатку новіші</option><option value="oldest">Спочатку старіші</option></select></label></div></>;
   if (state.status === 'loading') return <>{heading}<div className="state-message loading-state" role="status"><span className="spinner" /> Завантажуємо транзакції…</div></>;
   if (state.status === 'error') return <>{heading}<ErrorState onRetry={onRetry} /></>;
-  const visibleTransactions = filter === 'all' ? state.data : state.data.filter((item) => item.type === filter);
-  if (!visibleTransactions.length) return <>{heading}<div className="empty-state"><span className="empty-icon"><Icon name="list" size={24} /></span><strong>{filter === 'income' ? 'Доходів поки немає' : filter === 'expense' ? 'Витрат поки немає' : 'Транзакцій поки немає'}</strong><p>Додайте транзакцію через форму або витрату через Telegram-бота.</p></div></>;
+  const today = localDateToday();
+  const cutoffDate = new Date(`${today}T12:00:00`);
+  cutoffDate.setDate(cutoffDate.getDate() - (period === 'week' ? 6 : 29));
+  const cutoff = `${cutoffDate.getFullYear()}-${String(cutoffDate.getMonth() + 1).padStart(2, '0')}-${String(cutoffDate.getDate()).padStart(2, '0')}`;
+  const transactionDate = (item) => (item.date || item.created_at).slice(0, 10);
+  const visibleTransactions = state.data.filter((item) => (filter === 'all' || item.type === filter) &&
+    (period === 'all' || (transactionDate(item) >= cutoff && transactionDate(item) <= today)))
+    .sort((a, b) => (dateOrder === 'newest' ? -1 : 1) * transactionDate(a).localeCompare(transactionDate(b)));
+  if (!visibleTransactions.length) return <>{heading}<div className="empty-state"><span className="empty-icon"><Icon name="list" size={24} /></span><strong>За обраними фільтрами транзакцій немає</strong><p>Змініть період або тип операції, щоб побачити інші записи.</p></div></>;
   return <>{heading}<div className="table-scroll"><table><thead><tr><th>Тип операції</th><th>Категорія</th><th>Дата</th><th className="align-right">Сума</th><th><span className="sr-only">Дії</span></th></tr></thead><tbody>{visibleTransactions.map((item) => {
     const isEditing = editing && editing.id === item.id && editing.type === item.type;
     return <React.Fragment key={`${item.type}-${item.id}`}><tr>
@@ -326,6 +336,6 @@ export default function App() {
         {selectedTransaction && <DeleteDialog transaction={selectedTransaction} deleting={deleting} error={deleteError} onCancel={() => setSelectedTransaction(null)} onConfirm={confirmDelete} />}
         <footer className="page-footer"><span>© Finansovik</span><span>Дані з вашої бази · Локальний перегляд</span></footer>
       </main>
-    </div>
+    </div><Chat />
   </div>;
 }
