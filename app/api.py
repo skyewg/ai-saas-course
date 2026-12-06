@@ -12,6 +12,8 @@ from aiohttp import web
 
 from ai_analysis import AnalysisUnavailable, analyze_transactions
 from ai_chat import ChatUnavailable, chat_reply
+from ai_actions import (ActionConflict, ActionNotFound, ActionNotPending, cancel_action,
+                        confirm_action, create_action, create_update_action)
 from database import delete_transaction, get_summary, get_transactions, save_web_transaction, update_transaction
 
 
@@ -144,6 +146,118 @@ async def chat_handler(request: web.Request) -> web.Response:
     return web.json_response({'answer': answer, 'thread_id': thread_id})
 
 
+def validate_action_request(data: object, *, transaction: bool, require_target: bool = False) -> tuple:
+    if not isinstance(data, dict):
+        raise ValueError('Очікується JSON-об’єкт.')
+    thread_id = data.get('thread_id')
+    if not isinstance(thread_id, str) or not re.fullmatch(r'[0-9a-f]{32}', thread_id):
+        raise ValueError('Некоректний thread_id.')
+    kind = data.get('kind', 'create')
+    if kind not in ('create', 'update'):
+        raise ValueError('Тип дії має бути create або update.')
+    if not transaction:
+        return thread_id, kind
+    operation_type, amount, category, transaction_date = validate_transaction(data)
+    if amount <= 0:
+        raise ValueError('Сума має бути більшою за 0.')
+    if require_target and kind == 'update':
+        target_id, target_type = data.get('target_id'), data.get('target_type')
+        if (isinstance(target_id, bool) or not isinstance(target_id, int)
+                or not 0 < target_id <= 9223372036854775807
+                or target_type not in ('income', 'expense')):
+            raise ValueError('Вкажіть коректний ID і тип транзакції для редагування.')
+        return thread_id, kind, operation_type, amount, category, transaction_date, target_id, target_type
+    return thread_id, kind, operation_type, amount, category, transaction_date
+
+
+async def read_action_request(request: web.Request, *, transaction: bool, require_target: bool = False):
+    if request.content_type != 'application/json':
+        raise web.HTTPUnsupportedMediaType(text='Надішліть JSON.')
+    try:
+        data = json.loads(await request.text(), parse_float=Decimal)
+        return validate_action_request(data, transaction=transaction, require_target=require_target)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise web.HTTPBadRequest(text='Некоректний JSON.') from None
+    except ValueError as error:
+        raise web.HTTPBadRequest(text=str(error)) from None
+
+
+def action_id_from_request(request: web.Request) -> str:
+    action_id = request.match_info['action_id']
+    if not re.fullmatch(r'[0-9a-f]{32}', action_id):
+        raise ValueError('Некоректний action_id.')
+    return action_id
+
+
+async def create_action_handler(request: web.Request) -> web.Response:
+    try:
+        data = await read_action_request(request, transaction=True, require_target=True)
+    except web.HTTPException as error:
+        return web.json_response({'error': error.text}, status=error.status)
+    try:
+        thread_id, kind, operation_type, amount, category, transaction_date, *target = data
+        if kind == 'update':
+            action_id = await asyncio.to_thread(
+                create_update_action, thread_id, *target, operation_type, amount, category, transaction_date,
+            )
+        else:
+            action_id = await asyncio.to_thread(create_action, thread_id, operation_type, amount, category, transaction_date)
+    except ActionNotFound:
+        return web.json_response({'error': 'Транзакцію для редагування не знайдено.'}, status=404)
+    except Exception as error:
+        logging.error('Не вдалося створити дію: %s', type(error).__name__)
+        return web.json_response({'error': 'Не вдалося створити дію.'}, status=503)
+    return web.json_response({'action_id': action_id, 'status': 'pending', 'kind': kind, 'thread_id': thread_id}, status=201)
+
+
+async def confirm_action_handler(request: web.Request) -> web.Response:
+    try:
+        action_id = action_id_from_request(request)
+        thread_id, kind, operation_type, amount, category, transaction_date = await read_action_request(request, transaction=True)
+    except ValueError as error:
+        return web.json_response({'error': str(error)}, status=400)
+    except web.HTTPException as error:
+        return web.json_response({'error': error.text}, status=error.status)
+    try:
+        transaction_id = await asyncio.to_thread(
+            confirm_action, action_id, thread_id, operation_type, amount, category, transaction_date, kind,
+        )
+    except ActionNotFound:
+        return web.json_response({'error': 'Дію не знайдено.'}, status=404)
+    except ActionNotPending:
+        return web.json_response({'error': 'Ця дія вже підтверджена або скасована.'}, status=409)
+    except ActionConflict:
+        return web.json_response({'error': 'Транзакцію вже змінили. Скасуйте дію та виберіть її знову.'}, status=409)
+    except Exception as error:
+        logging.error('Не вдалося підтвердити дію: %s', type(error).__name__)
+        return web.json_response({'error': 'Не вдалося підтвердити дію.'}, status=503)
+    return web.json_response({
+        'action_id': action_id, 'status': 'confirmed', 'kind': kind, 'transaction_id': transaction_id,
+        'type': operation_type, 'amount': format(amount, '.2f'), 'category': category,
+        'date': transaction_date.isoformat(),
+    })
+
+
+async def cancel_action_handler(request: web.Request) -> web.Response:
+    try:
+        action_id = action_id_from_request(request)
+        thread_id, kind = await read_action_request(request, transaction=False)
+    except ValueError as error:
+        return web.json_response({'error': str(error)}, status=400)
+    except web.HTTPException as error:
+        return web.json_response({'error': error.text}, status=error.status)
+    try:
+        await asyncio.to_thread(cancel_action, action_id, thread_id, kind)
+    except ActionNotFound:
+        return web.json_response({'error': 'Дію не знайдено.'}, status=404)
+    except ActionNotPending:
+        return web.json_response({'error': 'Ця дія вже підтверджена або скасована.'}, status=409)
+    except Exception as error:
+        logging.error('Не вдалося скасувати дію: %s', type(error).__name__)
+        return web.json_response({'error': 'Не вдалося скасувати дію.'}, status=503)
+    return web.json_response({'action_id': action_id, 'status': 'cancelled', 'kind': kind})
+
+
 async def delete_transaction_handler(request: web.Request) -> web.Response:
     transaction_id_text = request.match_info["id"]
     operation_types = request.query.getall("type", [])
@@ -205,6 +319,9 @@ def create_app() -> web.Application:
     app.router.add_get("/api/summary", summary_handler, allow_head=False)
     app.router.add_post('/api/ai/analize-transactions', analyze_transactions_handler)
     app.router.add_post('/api/ai/chat', chat_handler)
+    app.router.add_post('/api/ai/actions', create_action_handler)
+    app.router.add_post('/api/ai/actions/{action_id}/confirm', confirm_action_handler)
+    app.router.add_post('/api/ai/actions/{action_id}/cancel', cancel_action_handler)
     return app
 
 
