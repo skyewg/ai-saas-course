@@ -53,4 +53,13 @@
 .chat-form { display: flex; align-items: flex-end; gap: 8px; padding: 12px; border-top: 1px solid #e9eeee; }
 .chat-form textarea { flex: 1; min-width: 0; resize: vertical; max-height: 120px; padding: 10px; border: 1px solid #dce7e3; border-radius: 9px; font: inherit; font-size: 14px; }
 .chat-form button { padding: 10px 12px; border: 0; border-radius: 9px; color: #fff; background: #173f3a; font-size: 13px; font-weight: 700; }.chat-form button:disabled { cursor: not-allowed; opacity: .55; }
+.chat-action { align-self: stretch; display: grid; gap: 10px; padding: 14px; border: 1px solid #b9d8cd; border-radius: 12px; background: #f5faf7; color: #173f3a; font-size: 13px; }
+.chat-action > p { color: #607b76; line-height: 1.4; }
+.chat-action label { display: grid; gap: 5px; font-weight: 700; }
+.chat-action input, .chat-action select { width: 100%; min-width: 0; padding: 9px 10px; border: 1px solid #cbded5; border-radius: 8px; background: #fff; color: #173f3a; font: inherit; font-weight: 400; }
+.chat-action-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px; }
+.chat-action-buttons button { padding: 9px 12px; border: 1px solid #173f3a; border-radius: 8px; background: #fff; color: #173f3a; font-weight: 700; }
+.chat-action-buttons button[type="submit"] { background: #173f3a; color: #fff; }
+.chat-action-buttons button:disabled { cursor: not-allowed; opacity: .5; }
+.chat-show-all { justify-self: start; padding: 4px 0; border: 0; background: transparent; color: #287b66; font-weight: 700; }
 @media (max-width: 700px) { .chat-widget { right: 16px; bottom: 16px; } }

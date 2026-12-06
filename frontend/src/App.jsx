@@ -336,6 +336,6 @@ export default function App() {
         {selectedTransaction && <DeleteDialog transaction={selectedTransaction} deleting={deleting} error={deleteError} onCancel={() => setSelectedTransaction(null)} onConfirm={confirmDelete} />}
         <footer className="page-footer"><span>© Finansovik</span><span>Дані з вашої бази · Локальний перегляд</span></footer>
       </main>
-    </div><Chat />
+    </div><Chat onTransactionCreated={refresh} />
   </div>;
 }
