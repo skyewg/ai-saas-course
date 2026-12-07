@@ -3,10 +3,8 @@ import logging
 import os
 import json
 import re
-import unicodedata
-from datetime import date, datetime
 from decimal import Decimal
-from zoneinfo import ZoneInfo
+from pathlib import Path
 
 from aiohttp import web
 
@@ -15,46 +13,8 @@ from ai_chat import ChatUnavailable, chat_reply
 from ai_actions import (ActionConflict, ActionNotFound, ActionNotPending, cancel_action,
                         confirm_action, create_action, create_update_action)
 from database import delete_transaction, get_summary, get_transactions, save_web_transaction, update_transaction
-
-
-def validate_transaction(data: object) -> tuple[str, Decimal, str, date]:
-    if not isinstance(data, dict):
-        raise ValueError("Надішліть дані у форматі JSON-об’єкта.")
-
-    operation_type = data.get("type")
-    types = {"expense": "expense", "income": "income", "витрата": "expense", "витрати": "expense", "дохід": "income"}
-    if not isinstance(operation_type, str) or operation_type.strip().casefold() not in types:
-        raise ValueError("Тип операції має бути income або expense.")
-    operation_type = types[operation_type.strip().casefold()]
-
-    amount_input = data.get("amount")
-    if isinstance(amount_input, bool) or not isinstance(amount_input, (str, int, Decimal)):
-        raise ValueError("Вкажіть невід’ємну суму з не більше ніж двома знаками після коми.")
-    amount_text = str(amount_input).strip().replace(",", ".")
-    if not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,2})?", amount_text):
-        raise ValueError("Вкажіть невід’ємну суму з не більше ніж двома знаками після коми.")
-    amount = Decimal(amount_text)
-
-    category = data.get("category")
-    if not isinstance(category, str):
-        raise ValueError("Категорія має містити лише літери.")
-    category = category.strip().casefold()
-    if (not category or len(category) > 100 or not any(char.isalpha() for char in category)
-            or any(not (unicodedata.category(char)[0] in ("L", "M") or char in " '-’ʼ") for char in category)):
-        raise ValueError("Категорія має містити лише літери, пробіли, дефіс або апостроф (до 100 символів).")
-
-    date_input = data.get("date")
-    if date_input in (None, ""):
-        transaction_date = datetime.now(ZoneInfo("Europe/Kyiv")).date()
-    else:
-        if not isinstance(date_input, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date_input):
-            raise ValueError("Вкажіть дату у форматі РРРР-ММ-ДД.")
-        try:
-            transaction_date = date.fromisoformat(date_input)
-        except ValueError:
-            raise ValueError("Вкажіть дійсну дату у форматі РРРР-ММ-ДД.") from None
-
-    return operation_type, amount, category, transaction_date
+from transaction_validation import validate_transaction
+from render_webhook import configure_render_webhook
 
 
 async def create_transaction_handler(request: web.Request) -> web.Response:
@@ -137,13 +97,14 @@ async def chat_handler(request: web.Request) -> web.Response:
     if not isinstance(message, str) or not message.strip() or len(message) > 4000:
         return web.json_response({'error': 'Повідомлення має містити від 1 до 4000 символів.'}, status=400)
     try:
-        answer = await asyncio.to_thread(chat_reply, thread_id, message.strip())
+        result = await asyncio.to_thread(chat_reply, thread_id, message.strip())
     except ChatUnavailable as error:
         return web.json_response({'error': str(error)}, status=503)
     except Exception as error:
         logging.error('Помилка чату: %s', type(error).__name__)
         return web.json_response({'error': 'Не вдалося обробити повідомлення.'}, status=503)
-    return web.json_response({'answer': answer, 'thread_id': thread_id})
+    return web.json_response({'answer': result['answer'], 'thread_id': thread_id,
+                              'pending_action': result['pending_action']})
 
 
 def validate_action_request(data: object, *, transaction: bool, require_target: bool = False) -> tuple:
@@ -310,8 +271,13 @@ async def update_transaction_handler(request: web.Request) -> web.Response:
     })
 
 
+async def health_handler(request: web.Request) -> web.Response:
+    return web.json_response({"status": "ok"})
+
+
 def create_app() -> web.Application:
     app = web.Application()
+    app.router.add_get("/health", health_handler)
     app.router.add_get("/api/transactions", transactions_handler, allow_head=False)
     app.router.add_post("/api/transactions", create_transaction_handler)
     app.router.add_delete("/api/transactions/{id}", delete_transaction_handler)
@@ -322,8 +288,17 @@ def create_app() -> web.Application:
     app.router.add_post('/api/ai/actions', create_action_handler)
     app.router.add_post('/api/ai/actions/{action_id}/confirm', confirm_action_handler)
     app.router.add_post('/api/ai/actions/{action_id}/cancel', cancel_action_handler)
+    frontend_dist = Path(__file__).with_name("frontend-dist")
+    if frontend_dist.is_dir():
+        async def index_handler(request: web.Request) -> web.FileResponse:
+            return web.FileResponse(frontend_dist / "index.html")
+
+        app.router.add_get("/", index_handler)
+        app.router.add_static("/assets", frontend_dist / "assets")
+    configure_render_webhook(app)
     return app
 
 
 if __name__ == "__main__":
-    web.run_app(create_app(), host=os.getenv("API_HOST", "127.0.0.1"), port=8080)
+    web.run_app(create_app(), host=os.getenv("API_HOST", "127.0.0.1"),
+                port=int(os.getenv("PORT", "8080")))

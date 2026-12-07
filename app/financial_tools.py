@@ -101,7 +101,7 @@ def get_top_expenses(period: str, limit: int) -> dict:
     start, end = period_bounds(period)
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
         raise ValueError('Limit must be an integer from 1 to 50')
-    query = (select(transactions.c.transaction_date, transactions.c.amount, categories.c.name.label('category'))
+    query = (select(transactions.c.id, transactions.c.transaction_date, transactions.c.amount, categories.c.name.label('category'))
              .select_from(transactions.join(categories, transactions.c.category_id == categories.c.id)))
     if start is not None:
         query = query.where(transactions.c.transaction_date >= start)
@@ -112,5 +112,5 @@ def get_top_expenses(period: str, limit: int) -> dict:
         rows = connection.execute(query).mappings().all()
     return {'period': period, 'start_date': start.isoformat() if start else None,
             'end_date': end.isoformat() if end else None, 'scope': 'all_users',
-            'expenses': [{'date': row['transaction_date'].isoformat(), 'amount': format(row['amount'], '.2f'),
+            'expenses': [{'id': row['id'], 'date': row['transaction_date'].isoformat(), 'amount': format(row['amount'], '.2f'),
                           'category': row['category']} for row in rows]}

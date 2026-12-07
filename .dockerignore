@@ -1,0 +1,12 @@
+.git
+.gitignore
+**/.env
+**/.venv
+**/node_modules
+**/dist
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/*.log
+*.png
+*.md
