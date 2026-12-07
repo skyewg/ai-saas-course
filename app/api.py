@@ -4,6 +4,7 @@ import os
 import json
 import re
 from decimal import Decimal
+from pathlib import Path
 
 from aiohttp import web
 
@@ -13,6 +14,7 @@ from ai_actions import (ActionConflict, ActionNotFound, ActionNotPending, cancel
                         confirm_action, create_action, create_update_action)
 from database import delete_transaction, get_summary, get_transactions, save_web_transaction, update_transaction
 from transaction_validation import validate_transaction
+from render_webhook import configure_render_webhook
 
 
 async def create_transaction_handler(request: web.Request) -> web.Response:
@@ -269,8 +271,13 @@ async def update_transaction_handler(request: web.Request) -> web.Response:
     })
 
 
+async def health_handler(request: web.Request) -> web.Response:
+    return web.json_response({"status": "ok"})
+
+
 def create_app() -> web.Application:
     app = web.Application()
+    app.router.add_get("/health", health_handler)
     app.router.add_get("/api/transactions", transactions_handler, allow_head=False)
     app.router.add_post("/api/transactions", create_transaction_handler)
     app.router.add_delete("/api/transactions/{id}", delete_transaction_handler)
@@ -281,8 +288,17 @@ def create_app() -> web.Application:
     app.router.add_post('/api/ai/actions', create_action_handler)
     app.router.add_post('/api/ai/actions/{action_id}/confirm', confirm_action_handler)
     app.router.add_post('/api/ai/actions/{action_id}/cancel', cancel_action_handler)
+    frontend_dist = Path(__file__).with_name("frontend-dist")
+    if frontend_dist.is_dir():
+        async def index_handler(request: web.Request) -> web.FileResponse:
+            return web.FileResponse(frontend_dist / "index.html")
+
+        app.router.add_get("/", index_handler)
+        app.router.add_static("/assets", frontend_dist / "assets")
+    configure_render_webhook(app)
     return app
 
 
 if __name__ == "__main__":
-    web.run_app(create_app(), host=os.getenv("API_HOST", "127.0.0.1"), port=8080)
+    web.run_app(create_app(), host=os.getenv("API_HOST", "127.0.0.1"),
+                port=int(os.getenv("PORT", "8080")))
